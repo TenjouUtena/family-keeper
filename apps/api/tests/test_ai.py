@@ -1,12 +1,16 @@
+import base64
 import io
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, hash_password
 from app.models import User
+from app.services.ai_service import MAX_IMAGE_DIMENSION, AIService
 
 pytestmark = pytest.mark.anyio
 
@@ -33,8 +37,13 @@ def _make_mock_anthropic(response_text: str = '[{"content": "Milk"}, {"content":
     return mock_client
 
 
-# Minimal valid JPEG bytes (just enough header to pass content_type check)
-FAKE_JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+def _encode(img: Image.Image, fmt: str = "JPEG", **save_options) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format=fmt, **save_options)
+    return buf.getvalue()
+
+
+SMALL_JPEG = _encode(Image.new("RGB", (20, 20), "white"))
 
 
 # --- Tests ---
@@ -50,7 +59,7 @@ async def test_image_to_list_success(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 200
     data = resp.json()
@@ -73,7 +82,7 @@ async def test_image_to_list_with_markdown_fences(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 200
     assert resp.json()["items"][0]["content"] == "Bread"
@@ -89,7 +98,7 @@ async def test_image_to_list_with_list_type(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
         data={"list_type": "grocery"},
     )
     assert resp.status_code == 200
@@ -134,7 +143,7 @@ async def test_image_to_list_malformed_response(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 422
     assert "Could not extract" in resp.json()["detail"]
@@ -152,7 +161,7 @@ async def test_image_to_list_rate_limit(
         resp = await client.post(
             f"/v1/families/{fid}/ai/image-to-list",
             headers=auth_headers,
-            files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+            files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
         )
         if i < 10:
             assert resp.status_code == 200
@@ -164,7 +173,7 @@ async def test_image_to_list_rate_limit(
 async def test_image_to_list_unauthenticated(client: AsyncClient):
     resp = await client.post(
         "/v1/families/00000000-0000-0000-0000-000000000000/ai/image-to-list",
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code in (401, 403)
 
@@ -190,92 +199,112 @@ async def test_image_to_list_non_member(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=headers2,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 403
 
 
-# --- Compression / _compress_image tests ---
+# --- Image preparation: resizing and metadata removal ---
 
 
-def _make_test_image(width: int, height: int, mode: str = "RGB") -> bytes:
-    """Create a test image in memory and return its bytes."""
-    from PIL import Image as PILImage
-
-    color = (255, 0, 0, 128) if "A" in mode else (255, 0, 0)
-    img = PILImage.new(mode, (width, height), color=color)
-    buf = io.BytesIO()
-    fmt = "PNG" if mode in ("RGBA", "P", "LA") else "JPEG"
-    img.save(buf, format=fmt)
-    return buf.getvalue()
+def _prepare(image_bytes: bytes) -> Image.Image:
+    prepared = Image.open(io.BytesIO(AIService._prepare_image(image_bytes)))
+    prepared.load()
+    assert prepared.format == "JPEG"
+    assert prepared.mode == "RGB"
+    return prepared
 
 
-async def test_compress_image_rgba_to_rgb():
-    """RGBA PNG input is converted to RGB JPEG output."""
-    from app.services.ai_service import AIService
-
-    rgba_bytes = _make_test_image(100, 100, mode="RGBA")
-    result_bytes, result_mime = AIService._compress_image(rgba_bytes, "image/png")
-
-    assert result_mime == "image/jpeg"
-    # JPEG files start with the SOI marker \xff\xd8
-    assert result_bytes[:2] == b"\xff\xd8"
+def test_prepare_downscales_large_image():
+    prepared = _prepare(_encode(Image.new("RGB", (4000, 3000), "red")))
+    assert prepared.size == (MAX_IMAGE_DIMENSION, 1536)
 
 
-async def test_compress_image_downscales_large():
-    """Images larger than MAX_IMAGE_DIMENSION (2048) are downscaled."""
-    from PIL import Image as PILImage
-
-    from app.services.ai_service import MAX_IMAGE_DIMENSION, AIService
-
-    large_bytes = _make_test_image(4000, 3000)
-    result_bytes, result_mime = AIService._compress_image(large_bytes, "image/jpeg")
-
-    assert result_mime == "image/jpeg"
-    # Verify the resulting image dimensions are within the limit
-    result_img = PILImage.open(io.BytesIO(result_bytes))
-    assert max(result_img.size) <= MAX_IMAGE_DIMENSION
+def test_prepare_keeps_small_image_size():
+    assert _prepare(_encode(Image.new("RGB", (200, 150), "red"))).size == (200, 150)
 
 
-async def test_compress_image_small_passthrough():
-    """A small RGB JPEG is returned as JPEG without aggressive resize."""
-    from PIL import Image as PILImage
-
-    from app.services.ai_service import AIService
-
-    small_bytes = _make_test_image(200, 150)
-    result_bytes, result_mime = AIService._compress_image(small_bytes, "image/jpeg")
-
-    assert result_mime == "image/jpeg"
-    assert result_bytes[:2] == b"\xff\xd8"
-    # Small image should not be aggressively halved; dimensions should remain reasonable
-    result_img = PILImage.open(io.BytesIO(result_bytes))
-    assert result_img.size[0] >= 100  # Should not be halved from 200
+def test_prepare_flattens_transparency_onto_white():
+    """Dark text on a transparent background must stay readable."""
+    img = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    img.paste((0, 0, 0, 255), (0, 0, 16, 40))
+    prepared = _prepare(_encode(img, "PNG"))
+    assert max(prepared.getpixel((4, 20))) < 30
+    assert min(prepared.getpixel((36, 20))) > 225
 
 
+def test_prepare_applies_exif_orientation():
+    """Phones store rotation in EXIF, so it must be applied before EXIF is dropped."""
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation: rotate 90 degrees clockwise to display
+    img = Image.new("RGB", (64, 32), "white")
+    img.paste("black", (0, 0, 32, 32))  # left half ends up on top
+    prepared = _prepare(_encode(img, exif=exif))
+    assert prepared.size == (32, 64)
+    assert max(prepared.getpixel((16, 8))) < 30
+    assert min(prepared.getpixel((16, 56))) > 225
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "HEIF"])
 @patch("app.services.ai_service.anthropic.AsyncAnthropic")
-@patch("app.services.ai_service.AIService._compress_image")
-async def test_image_to_list_triggers_compression(
-    mock_compress, mock_cls, client: AsyncClient, auth_headers: dict
+async def test_metadata_is_not_sent_to_anthropic(
+    mock_cls, fmt: str, client: AsyncClient, auth_headers: dict
 ):
-    """When base64 image exceeds MAX_API_IMAGE_SIZE, _compress_image is called."""
-    from app.services.ai_service import MAX_API_IMAGE_SIZE
-
-    mock_cls.return_value = _make_mock_anthropic()
-    # _compress_image should return small JPEG bytes so the flow continues
-    small_jpeg = _make_test_image(50, 50)
-    mock_compress.return_value = (small_jpeg, "image/jpeg")
-
+    mock_client = _make_mock_anthropic()
+    mock_cls.return_value = mock_client
+    exif = Image.Exif()
+    exif[0x010F] = "SECRET-camera"
+    exif.get_ifd(0x8825).update({1: "N", 2: (51.0, 30.0, 0.0), 29: "SECRET-gps"})
+    options = {"exif": exif}
+    if fmt == "JPEG":
+        options |= {"comment": b"SECRET-comment", "xmp": b"<x>SECRET-xmp</x>"}
+    elif fmt == "WEBP":
+        options |= {"xmp": b"<x>SECRET-xmp</x>"}
+    original = _encode(Image.new("RGB", (20, 20), "white"), fmt, **options)
+    # Guard against a vacuous test: the upload really does carry the metadata
+    assert b"SECRET-camera" in original
+    assert b"SECRET-gps" in original
     fid = await create_family_with_member(client, auth_headers)
-
-    # Create a large enough image so its base64 exceeds MAX_API_IMAGE_SIZE
-    # base64 expands by ~4/3, so we need raw bytes > MAX_API_IMAGE_SIZE * 3/4
-    large_image = b"\xff\xd8\xff\xe0" + b"\x00" * (MAX_API_IMAGE_SIZE + 100)
 
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-list",
         headers=auth_headers,
-        files={"image": ("big.jpg", large_image, "image/jpeg")},
+        files={"image": ("photo", original, f"image/{fmt.lower()}")},
     )
+
     assert resp.status_code == 200
-    mock_compress.assert_called_once()
+    source = mock_client.messages.create.await_args.kwargs["messages"][0]["content"][0]["source"]
+    assert source["media_type"] == "image/jpeg"
+    sent = base64.b64decode(source["data"])
+    assert b"SECRET" not in sent
+    sent_image = Image.open(io.BytesIO(sent))
+    assert not sent_image.getexif()
+    assert not {"exif", "xmp", "comment"} & sent_image.info.keys()
+
+
+@pytest.mark.parametrize("keep", [0.1, 0.5, 0.9])
+def test_truncated_heic_is_rejected_cleanly(keep: float):
+    original = _encode(Image.effect_noise((200, 200), 50).convert("RGB"), "HEIF")
+    with pytest.raises(HTTPException) as exc_info:
+        AIService._prepare_image(original[: int(len(original) * keep)])
+    assert exc_info.value.status_code == 400
+
+
+@patch("app.services.ai_service.anthropic.AsyncAnthropic")
+async def test_unreadable_image_is_rejected_not_forwarded(
+    mock_cls, client: AsyncClient, auth_headers: dict
+):
+    """If we can't strip an image, it must never be sent as-is."""
+    mock_client = _make_mock_anthropic()
+    mock_cls.return_value = mock_client
+    fid = await create_family_with_member(client, auth_headers)
+
+    resp = await client.post(
+        f"/v1/families/{fid}/ai/image-to-list",
+        headers=auth_headers,
+        files={"image": ("photo.heic", b"not decodable", "image/heic")},
+    )
+
+    assert resp.status_code == 400
+    assert "Could not read this image" in resp.json()["detail"]
+    mock_client.messages.create.assert_not_called()

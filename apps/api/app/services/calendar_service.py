@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE_URI = "https://oauth2.googleapis.com/revoke"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
 MEMBER_COLORS = ["#4F46E5", "#059669", "#DC2626", "#D97706", "#7C3AED", "#DB2777"]
 EVENTS_CACHE_TTL = 300  # 5 minutes
@@ -112,6 +113,36 @@ class CalendarService:
         await self.db.commit()
         await self.db.refresh(cred)
         return cred
+
+    async def revoke_google_tokens(self, user_id: UUID) -> None:
+        """Revoke Google OAuth tokens and delete the credential record."""
+        result = await self.db.execute(
+            select(GoogleOAuthCredential).where(GoogleOAuthCredential.user_id == user_id)
+        )
+        cred = result.scalar_one_or_none()
+        if not cred:
+            return
+
+        # Try to revoke with Google (best-effort — don't fail if Google is unreachable)
+        try:
+            token = self._decrypt(cred.encrypted_refresh_token)
+            async with httpx.AsyncClient() as client:
+                await client.post(
+                    GOOGLE_REVOKE_URI,
+                    params={"token": token},
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                )
+        except Exception:
+            logger.warning("Failed to revoke Google token for user %s (best-effort)", user_id)
+
+        # Delete shared calendar settings
+        await self.db.execute(
+            delete(SharedCalendar).where(SharedCalendar.user_id == user_id)
+        )
+
+        # Delete credential
+        await self.db.delete(cred)
+        await self.db.commit()
 
     async def list_google_calendars(self, user_id: UUID) -> list[dict]:
         """Fetch all calendars from the user's Google account."""

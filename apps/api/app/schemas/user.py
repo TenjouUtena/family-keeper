@@ -9,6 +9,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     username: str
     avatar_url: str | None
+    auth_provider: str
     is_active: bool
     created_at: datetime
 

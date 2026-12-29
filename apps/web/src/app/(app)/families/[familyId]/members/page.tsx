@@ -28,6 +28,10 @@ export default function MembersPage() {
     );
   }
 
+  const isCurrentUserAdmin = family.members.some(
+    (m: FamilyMemberResponse) => m.user_id === currentUser?.id && m.is_admin,
+  );
+
   return (
     <div className="mx-auto max-w-2xl p-6">
       <Link
@@ -67,7 +71,7 @@ export default function MembersPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Link href={`/families/${familyId}/members/${member.user_id}/settings`}>
                   <Button variant="ghost" size="sm">
                     Settings
@@ -90,6 +94,29 @@ export default function MembersPage() {
                         ? `Make ${family.child_role_name}`
                         : `Make ${family.parent_role_name}`}
                     </Button>
+                    {isCurrentUserAdmin &&
+                      member.role === "parent" &&
+                      !member.is_admin && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `Make ${member.username} an admin of ${family.name}? They will be able to manage members and family settings.`,
+                              )
+                            ) {
+                              updateRole.mutate({
+                                userId: member.user_id,
+                                role: member.role,
+                                is_admin: true,
+                              });
+                            }
+                          }}
+                        >
+                          Make admin
+                        </Button>
+                      )}
                     <Button
                       variant="ghost"
                       size="sm"

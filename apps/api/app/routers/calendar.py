@@ -102,14 +102,9 @@ async def disconnect_google(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Disconnect Google Calendar for current user."""
-    result = await db.execute(
-        select(GoogleOAuthCredential).where(GoogleOAuthCredential.user_id == current_user.id)
-    )
-    cred = result.scalar_one_or_none()
-    if cred:
-        await db.delete(cred)
-        await db.commit()
+    """Disconnect Google Calendar for current user, revoking tokens with Google."""
+    service = CalendarService(db)
+    await service.revoke_google_tokens(current_user.id)
     return MessageResponse(message="Google Calendar disconnected")
 
 

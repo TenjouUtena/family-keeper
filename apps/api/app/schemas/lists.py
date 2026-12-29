@@ -33,7 +33,7 @@ class ListResponse(BaseModel):
     editable_by_role: str | None
     require_photo_completion: bool
     is_archived: bool
-    created_by: UUID
+    created_by: UUID | None
     created_at: datetime
     updated_at: datetime
     item_count: int = 0

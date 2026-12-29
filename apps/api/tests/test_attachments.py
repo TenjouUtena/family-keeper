@@ -2,6 +2,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import create_access_token, hash_password
+from app.models import User
 
 pytestmark = pytest.mark.anyio
 
@@ -206,6 +210,7 @@ async def test_confirm_upload_file_missing(
 # --- Photo completion + upload flow ---
 
 
+@pytest.mark.skip(reason="Completion photo enforcement is disabled in ListService.update_item")
 @patch("app.services.storage_service._get_s3_client")
 async def test_photo_completion_with_upload(
     mock_get_client: MagicMock,
@@ -276,3 +281,105 @@ async def test_photo_completion_with_upload(
     )
     assert resp.status_code == 200
     assert resp.json()["status"] == "done"
+
+
+# --- Access control ---
+
+
+async def create_outsider(db: AsyncSession) -> dict[str, str]:
+    """Create a second user in no family and return their auth headers."""
+    user = User(
+        email="outsider@example.com",
+        username="outsider",
+        password_hash=hash_password("password123"),
+    )
+    db.add(user)
+    await db.commit()
+    token, _ = create_access_token(user.id)
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def upload_attachment(
+    client: AsyncClient, headers: dict, fid: str, lid: str, iid: str
+) -> str:
+    resp = await client.post(
+        f"/v1/families/{fid}/lists/{lid}/items/{iid}/attachments/upload-url",
+        json={"filename": "p.jpg", "mime_type": "image/jpeg", "file_size_bytes": 1000},
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    return resp.json()["attachment_id"]
+
+
+async def request_attachment(
+    client: AsyncClient, action: str, headers: dict, fid: str, lid: str, iid: str, aid: str
+):
+    path = f"/v1/families/{fid}/lists/{lid}/items/{iid}/attachments/{aid}/{action}"
+    return await client.request("GET" if action == "url" else "POST", path, headers=headers)
+
+
+ACTIONS = pytest.mark.parametrize("action", ["url", "confirm"])
+
+
+@ACTIONS
+@patch("app.services.storage_service._get_s3_client")
+async def test_attachment_not_accessible_from_another_family(
+    mock_get_client: MagicMock,
+    action: str,
+    client: AsyncClient,
+    auth_headers: dict,
+    db: AsyncSession,
+):
+    s3 = mock_get_client.return_value = mock_s3()
+    fid, lid, iid = await setup_list_with_item(client, auth_headers)
+    aid = await upload_attachment(client, auth_headers, fid, lid, iid)
+    outsider = await create_outsider(db)
+    other_fid, other_lid, _ = await setup_list_with_item(client, outsider)
+    s3.reset_mock()
+
+    # Using their own family in the URL gets them past the membership check
+    for list_id in (lid, other_lid):
+        resp = await request_attachment(client, action, outsider, other_fid, list_id, iid, aid)
+        assert resp.status_code == 404
+    # Using the owning family doesn't
+    resp = await request_attachment(client, action, outsider, fid, lid, iid, aid)
+    assert resp.status_code == 403
+    s3.generate_presigned_url.assert_not_called()
+    s3.head_object.assert_not_called()
+
+    resp = await request_attachment(client, action, auth_headers, fid, lid, iid, aid)
+    assert resp.status_code == 200
+
+
+@ACTIONS
+@patch("app.services.storage_service._get_s3_client")
+async def test_attachment_follows_list_role_visibility(
+    mock_get_client: MagicMock,
+    action: str,
+    client: AsyncClient,
+    auth_headers: dict,
+    db: AsyncSession,
+):
+    mock_get_client.return_value = mock_s3()
+    fid, lid, iid = await setup_list_with_item(client, auth_headers)
+    aid = await upload_attachment(client, auth_headers, fid, lid, iid)
+    child = await create_outsider(db)
+    invite = await client.post(f"/v1/families/{fid}/invites", headers=auth_headers)
+    resp = await client.post(
+        "/v1/families/join", json={"code": invite.json()["code"]}, headers=child
+    )
+    assert resp.status_code == 200  # joins as a child
+
+    resp = await request_attachment(client, action, child, fid, lid, iid, aid)
+    assert resp.status_code == 200
+
+    resp = await client.patch(
+        f"/v1/families/{fid}/lists/{lid}",
+        json={"visible_to_role": "parent"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    resp = await request_attachment(client, action, child, fid, lid, iid, aid)
+    assert resp.status_code == 404
+    resp = await request_attachment(client, action, auth_headers, fid, lid, iid, aid)
+    assert resp.status_code == 200

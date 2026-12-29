@@ -1,10 +1,11 @@
 import secrets
 import string
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -305,3 +306,52 @@ class FamilyService:
 
         await self.db.delete(member)
         await self.db.commit()
+
+    async def ensure_can_delete_account(self, user: User) -> None:
+        """Raise 409 if deleting this user would leave a family without a parent or admin.
+
+        Families where the user is the only member don't count: nobody is left behind.
+        """
+        only_parent_in = await self._families_relying_on(
+            user, FamilyMember.role == FamilyRole.PARENT
+        )
+        only_admin_in = await self._families_relying_on(user, FamilyMember.is_admin.is_(True))
+
+        problems = []
+        if only_parent_in:
+            problems.append(
+                f"You are the only parent in: {', '.join(only_parent_in)}. "
+                "Make another member a parent before deleting your account."
+            )
+        if only_admin_in:
+            problems.append(
+                f"You are the only admin in: {', '.join(only_admin_in)}. "
+                "Make another parent an admin before deleting your account."
+            )
+        if problems:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=" ".join(problems))
+
+    async def _families_relying_on(
+        self, user: User, condition: ColumnElement[bool]
+    ) -> Sequence[str]:
+        """Names of families with other members where only this user meets the condition."""
+        others = (
+            select(FamilyMember.id)
+            .where(
+                FamilyMember.family_id == Family.id,
+                FamilyMember.user_id != user.id,
+            )
+            .correlate(Family)
+        )
+        result = await self.db.scalars(
+            select(Family.name)
+            .join(FamilyMember, FamilyMember.family_id == Family.id)
+            .where(
+                FamilyMember.user_id == user.id,
+                condition,
+                others.exists(),
+                ~others.where(condition).exists(),
+            )
+            .order_by(Family.name)
+        )
+        return result.all()

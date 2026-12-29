@@ -40,6 +40,15 @@ export default function Home() {
           )}
         </div>
       )}
+      <footer className="mt-auto pt-12 text-center text-xs text-gray-400">
+        <Link href="/privacy" className="hover:text-gray-600">
+          Privacy Policy
+        </Link>
+        <span className="mx-2">·</span>
+        <Link href="/terms" className="hover:text-gray-600">
+          Terms of Service
+        </Link>
+      </footer>
     </main>
   );
 }
