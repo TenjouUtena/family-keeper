@@ -5,6 +5,7 @@ on:
     branches: [main, development]
   pull_request:
     branches: [main, development]
+  workflow_call: # Lets deploy.yml reuse these jobs
 
 jobs:
   backend:
