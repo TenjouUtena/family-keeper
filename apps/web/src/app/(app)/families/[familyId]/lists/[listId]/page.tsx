@@ -29,6 +29,7 @@ import type {
 
 import { AICaptureButton } from "@/components/ai-capture-button";
 import { ItemDetail } from "@/components/item-detail";
+import { KeepAwakeToggle } from "@/components/keep-awake-toggle";
 import { ListSettings } from "@/components/list-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -323,6 +324,7 @@ export default function ListDetailPage() {
             </button>
           )}
         </div>
+        <KeepAwakeToggle />
         {/* Photo proof badge — disabled for now */}
       </div>
 
