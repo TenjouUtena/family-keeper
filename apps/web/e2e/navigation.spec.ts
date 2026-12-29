@@ -10,9 +10,9 @@ test.describe("Navigation", () => {
     // Should be on dashboard
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // Click Family tab
-    await page.getByRole("link", { name: "Family" }).click();
-    await expect(page).toHaveURL(/\/families$/);
+    // Click Inbox tab
+    await page.getByRole("link", { name: "Inbox" }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
 
     // Click Home tab
     await page.getByRole("link", { name: "Home" }).click();
