@@ -93,9 +93,9 @@ export default function SettingsPage() {
           <p className="text-sm text-gray-600">
             Permanently delete your account and profile. This action cannot be
             undone. Google access will be revoked and your family memberships
-            removed. Lists, items, and photos you added to a family will stay
-            with that family but will no longer be linked to your account. See
-            our{" "}
+            removed. Lists, schedules, and photos you added to a family will
+            stay with that family but will no longer be linked to your account.
+            See our{" "}
             <Link href="/privacy" className="underline hover:text-gray-900">
               Privacy Policy
             </Link>{" "}

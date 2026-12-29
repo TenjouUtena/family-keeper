@@ -245,12 +245,13 @@ def test_prepare_applies_exif_orientation():
     assert min(prepared.getpixel((16, 56))) > 225
 
 
+@pytest.mark.parametrize("feature", ["image-to-list", "image-to-schedule"])
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "HEIF"])
 @patch("app.services.ai_service.anthropic.AsyncAnthropic")
 async def test_metadata_is_not_sent_to_anthropic(
-    mock_cls, fmt: str, client: AsyncClient, auth_headers: dict
+    mock_cls, fmt: str, feature: str, client: AsyncClient, auth_headers: dict
 ):
-    mock_client = _make_mock_anthropic()
+    mock_client = _make_mock_anthropic("[]")
     mock_cls.return_value = mock_client
     exif = Image.Exif()
     exif[0x010F] = "SECRET-camera"
@@ -267,7 +268,7 @@ async def test_metadata_is_not_sent_to_anthropic(
     fid = await create_family_with_member(client, auth_headers)
 
     resp = await client.post(
-        f"/v1/families/{fid}/ai/image-to-list",
+        f"/v1/families/{fid}/ai/{feature}",
         headers=auth_headers,
         files={"image": ("photo", original, f"image/{fmt.lower()}")},
     )

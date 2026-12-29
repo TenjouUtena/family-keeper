@@ -15,6 +15,7 @@ from app.models import (
     FamilyList,
     FamilyMember,
     FamilyRole,
+    FamilySchedule,
     GoogleOAuthCredential,
     ItemAttachment,
     ItemStatus,
@@ -22,6 +23,7 @@ from app.models import (
     Notification,
     PushSubscription,
     RefreshToken,
+    ScheduleEvent,
     SharedCalendar,
     User,
     UserListPosition,
@@ -135,26 +137,44 @@ async def test_delete_preserves_shared_family_content(
         file_size_bytes=100,
         uploaded_by=test_user.id,
     )
-    db.add(attachment)
+    schedule = FamilySchedule(family_id=family.id, name="Soccer", created_by=test_user.id)
+    db.add_all([attachment, schedule])
+    await db.flush()
+    event = ScheduleEvent(
+        schedule_id=schedule.id,
+        title="Practice",
+        start_at=datetime.now(UTC),
+        assigned_to=test_user.id,
+        completed_by=test_user.id,
+    )
+    db.add(event)
     await db.commit()
 
     res = await client.delete("/v1/users/me", headers=auth_headers)
     assert res.status_code == 200
 
-    for obj in (family_list, item, attachment):
+    for obj in (family_list, item, attachment, schedule, event):
         await db.refresh(obj)  # raises if the row is gone
     assert family_list.created_by is None
     assert item.assigned_to is None
     assert item.completed_by is None
     assert attachment.uploaded_by is None
+    assert schedule.created_by is None
+    assert event.assigned_to is None
+    assert event.completed_by is None
 
-    # The API must still serve the ownerless list to the rest of the family
+    # The API must still serve the ownerless content to the rest of the family
     token, _ = create_access_token(other_user.id)
     res = await client.get(
         f"/v1/families/{family.id}/lists", headers={"Authorization": f"Bearer {token}"}
     )
     assert res.status_code == 200
     assert [(fl["name"], fl["created_by"]) for fl in res.json()] == [("Groceries", None)]
+    res = await client.get(
+        f"/v1/families/{family.id}/schedules", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert res.status_code == 200
+    assert [(s["name"], s["created_by"]) for s in res.json()] == [("Soccer", None)]
 
 
 async def test_delete_removes_only_own_personal_data(

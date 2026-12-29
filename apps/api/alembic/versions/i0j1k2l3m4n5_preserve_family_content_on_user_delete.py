@@ -1,9 +1,9 @@
 """preserve_family_content_on_user_delete
 
-Keep shared lists and attachments when the user who created them is deleted.
+Keep shared lists, schedules and attachments when the user who created them is deleted.
 
 Revision ID: i0j1k2l3m4n5
-Revises: g8h9i0j1k2l3
+Revises: h9i0j1k2l3m4
 Create Date: 2026-12-29 12:00:00.000000
 
 """
@@ -14,11 +14,15 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = "i0j1k2l3m4n5"
-down_revision: Union[str, None] = "g8h9i0j1k2l3"
+down_revision: Union[str, None] = "h9i0j1k2l3m4"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-COLUMNS = (("family_lists", "created_by"), ("item_attachments", "uploaded_by"))
+COLUMNS = (
+    ("family_lists", "created_by"),
+    ("family_schedules", "created_by"),
+    ("item_attachments", "uploaded_by"),
+)
 
 
 def upgrade() -> None:

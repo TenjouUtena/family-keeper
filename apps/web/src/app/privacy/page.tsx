@@ -55,12 +55,15 @@ export default function PrivacyPolicyPage() {
 
           <h3 className="mt-4 text-lg font-medium text-gray-800">Usage Data</h3>
           <ul className="mt-2 list-disc space-y-1 pl-6">
-            <li>Lists, tasks, and items you create within your families</li>
+            <li>Lists, tasks, items, schedules, and events you create within your families</li>
             <li>
               Photos attached to list items, including the file name and any details embedded in the
               photo, such as location, device, and date taken
             </li>
-            <li>Photos you submit to the image-to-list feature (processed to extract list items; we do not store them)</li>
+            <li>
+              Photos you submit to the image-to-list and image-to-schedule features (processed to
+              extract list items or events; we do not store them)
+            </li>
             <li>Family membership information</li>
             <li>Push notification subscription data (for sending you notifications)</li>
           </ul>
@@ -73,7 +76,7 @@ export default function PrivacyPolicyPage() {
             <li>Authenticate your identity and maintain your account</li>
             <li>Display shared family calendars by fetching events from Google Calendar</li>
             <li>Enable family collaboration on shared lists and tasks</li>
-            <li>Turn photos of lists into list items, when you choose to use the image-to-list feature</li>
+            <li>Turn photos into list items or schedule events, when you choose to use those features</li>
             <li>Send push notifications for task assignments and updates</li>
             <li>Monitor application errors and performance (via Sentry, when configured)</li>
           </ul>
@@ -140,12 +143,12 @@ export default function PrivacyPolicyPage() {
               providers process data only as needed to provide their services.
             </li>
             <li>
-              <strong>Anthropic (AI processing)</strong> — When you use the image-to-list feature, the
-              photo you submit and the type of list are sent to Anthropic, whose Claude AI model reads
-              the list items from the photo. We do not send your name, email address, or Google user
+              <strong>Anthropic (AI processing)</strong> — When you use the image-to-list or
+              image-to-schedule feature, the photo you submit (and, for lists, the type of list) is
+              sent to Anthropic, whose Claude AI model reads the list items or events from the photo. We do not send your name, email address, or Google user
               data with it, and we remove embedded photo details, such as location, device, and date
               taken, before sending. Anything visible in the photo is still included, so please avoid
-              submitting photos that contain sensitive information. If you do not use this feature, no data is
+              submitting photos that contain sensitive information. If you do not use these features, no data is
               sent to Anthropic. See{" "}
               <a
                 href="https://www.anthropic.com/legal/privacy"
@@ -170,7 +173,10 @@ export default function PrivacyPolicyPage() {
             <li>Your user profile, authentication tokens, and push subscriptions are permanently deleted.</li>
             <li>Your Google OAuth tokens are revoked with Google and deleted from our database.</li>
             <li>Your family memberships and shared calendar settings are removed.</li>
-            <li>Items you created in shared lists remain visible to other family members but are no longer associated with your account.</li>
+            <li>
+              Lists, items, schedules, and events you created remain visible to other family members
+              but are no longer associated with your account.
+            </li>
             <li>
               Photos you attached to list items also remain available to your family and are no longer
               linked to your account.
