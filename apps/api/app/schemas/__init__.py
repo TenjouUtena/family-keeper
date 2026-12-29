@@ -1,4 +1,9 @@
-from app.schemas.ai import ExtractedEvent, ExtractedItem, ImageToListResponse, ImageToScheduleResponse
+from app.schemas.ai import (
+    ExtractedEvent,
+    ExtractedItem,
+    ImageToListResponse,
+    ImageToScheduleResponse,
+)
 from app.schemas.auth import (
     GoogleAuthRequest,
     GoogleAuthUrlResponse,

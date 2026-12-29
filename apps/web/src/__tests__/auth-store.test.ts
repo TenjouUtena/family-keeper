@@ -55,6 +55,7 @@ describe("useAuthStore", () => {
         email: "test@example.com",
         username: "testuser",
         avatar_url: null,
+        auth_provider: "local",
         is_active: true,
         created_at: "2024-01-01T00:00:00Z",
       };

@@ -10,7 +10,18 @@ from sentry_sdk.integrations.starlette import StarletteIntegration
 from app.config import settings
 from app.core.redis import close_redis, get_redis
 from app.middleware.security import RequestIdMiddleware, SecurityHeadersMiddleware
-from app.routers import ai, auth, calendar, families, health, lists, notifications, push, schedules, users
+from app.routers import (
+    ai,
+    auth,
+    calendar,
+    families,
+    health,
+    lists,
+    notifications,
+    push,
+    schedules,
+    users,
+)
 
 # Route app loggers through uvicorn's handler so they appear in stdout
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")

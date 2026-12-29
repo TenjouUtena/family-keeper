@@ -1,8 +1,10 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import (
@@ -11,7 +13,7 @@ from app.core.security import (
     create_refresh_token,
     hash_password,
 )
-from app.models import User
+from app.models import FamilyList, User
 
 pytestmark = pytest.mark.anyio
 
@@ -811,6 +813,15 @@ async def test_lists_fallback_order_for_new_member(
         json={"name": "Second"},
         headers=auth_headers,
     )
+
+    # Set distinct times: SQLite's now() only has one-second precision, so lists
+    # created back to back would otherwise tie and come back in either order
+    now = datetime.now(UTC)
+    for name, created_at in (("First", now - timedelta(minutes=1)), ("Second", now)):
+        await db.execute(
+            update(FamilyList).where(FamilyList.name == name).values(created_at=created_at)
+        )
+    await db.commit()
 
     # New member joins
     _, new_headers = await create_second_user(db)

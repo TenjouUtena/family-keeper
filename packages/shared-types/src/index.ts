@@ -38,6 +38,7 @@ export type UserResponse = {
   email: string;
   username: string;
   avatar_url: string | null;
+  auth_provider: string;
   is_active: boolean;
   created_at: string;
 };
@@ -105,7 +106,7 @@ export type ListResponse = {
   editable_by_role: string | null;
   require_photo_completion: boolean;
   is_archived: boolean;
-  created_by: string;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
   item_count: number;
@@ -235,7 +236,7 @@ export type ScheduleResponse = {
   visible_to_role: string | null;
   editable_by_role: string | null;
   is_archived: boolean;
-  created_by: string;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
   event_count: number;

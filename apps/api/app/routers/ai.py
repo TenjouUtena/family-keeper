@@ -37,7 +37,7 @@ async def image_to_list(
     await service.check_rate_limit(family_id)
 
     try:
-        result = await service.image_to_list(image_bytes, image.content_type, list_type)
+        result = await service.image_to_list(image_bytes, list_type)
     except json.JSONDecodeError:
         raise HTTPException(status_code=422, detail="Could not extract items from image")
     except anthropic.APIError as e:
@@ -68,7 +68,7 @@ async def image_to_schedule(
     await service.check_rate_limit(family_id)
 
     try:
-        result = await service.image_to_schedule(image_bytes, image.content_type)
+        result = await service.image_to_schedule(image_bytes)
     except json.JSONDecodeError:
         raise HTTPException(status_code=422, detail="Could not extract events from image")
     except anthropic.APIError as e:

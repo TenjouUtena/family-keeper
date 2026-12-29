@@ -13,7 +13,7 @@ from app.core.permissions import RequireFamilyMember
 from app.core.pubsub import subscribe_list
 from app.core.security import JWTError, decode_token, is_token_blacklisted
 from app.database import get_db
-from app.models import FamilyMember, ItemAttachment, User
+from app.models import FamilyMember, User
 from app.schemas import MessageResponse
 from app.schemas.lists import (
     AttachmentResponse,
@@ -224,15 +224,15 @@ async def get_upload_url(
     response_model=AttachmentResponse,
 )
 async def confirm_upload(
+    list_id: UUID,
     item_id: UUID,
     attachment_id: UUID,
     member: FamilyMember = Depends(RequireFamilyMember()),
     db: AsyncSession = Depends(get_db),
     family_id: UUID = None,
-    list_id: UUID = None,
 ):
     service = StorageService(db)
-    return await service.confirm_upload(item_id, attachment_id, member)
+    return await service.confirm_upload(list_id, item_id, attachment_id, member)
 
 
 @router.get(
@@ -240,20 +240,15 @@ async def confirm_upload(
     "/items/{item_id}/attachments/{attachment_id}/url",
 )
 async def get_attachment_url(
+    list_id: UUID,
     item_id: UUID,
     attachment_id: UUID,
     member: FamilyMember = Depends(RequireFamilyMember()),
     db: AsyncSession = Depends(get_db),
     family_id: UUID = None,
-    list_id: UUID = None,
 ):
-    attachment = await db.get(ItemAttachment, attachment_id)
-    if not attachment or attachment.item_id != item_id:
-        raise HTTPException(
-            status_code=404, detail="Attachment not found"
-        )
     service = StorageService(db)
-    url = await service.get_download_url(attachment.storage_key)
+    url = await service.get_download_url(list_id, item_id, attachment_id, member)
     return {"url": url}
 
 

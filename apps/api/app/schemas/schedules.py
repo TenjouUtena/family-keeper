@@ -29,7 +29,7 @@ class ScheduleResponse(BaseModel):
     visible_to_role: str | None
     editable_by_role: str | None
     is_archived: bool
-    created_by: UUID
+    created_by: UUID | None
     created_at: datetime
     updated_at: datetime
     event_count: int = 0

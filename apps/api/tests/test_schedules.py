@@ -1,8 +1,10 @@
+import io
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, hash_password
@@ -317,11 +319,20 @@ async def test_role_visibility(
 # --- AI scan for schedules ---
 
 
-FAKE_JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+def _small_jpeg() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+SMALL_JPEG = _small_jpeg()
 
 
 def _make_mock_anthropic(
-    response_text: str = '[{"title": "Soccer", "start_at": "2026-04-15T16:00:00", "end_at": null, "all_day": false, "location": "Park", "notes": null}]',
+    response_text: str = (
+        '[{"title": "Soccer", "start_at": "2026-04-15T16:00:00", "end_at": null, '
+        '"all_day": false, "location": "Park", "notes": null}]'
+    ),
 ):
     mock_client = MagicMock()
     mock_message = MagicMock()
@@ -343,7 +354,7 @@ async def test_image_to_schedule_success(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-schedule",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 200
     data = resp.json()
@@ -363,7 +374,7 @@ async def test_image_to_schedule_bad_json(
     resp = await client.post(
         f"/v1/families/{fid}/ai/image-to-schedule",
         headers=auth_headers,
-        files={"image": ("test.jpg", FAKE_JPEG, "image/jpeg")},
+        files={"image": ("test.jpg", SMALL_JPEG, "image/jpeg")},
     )
     assert resp.status_code == 422
 

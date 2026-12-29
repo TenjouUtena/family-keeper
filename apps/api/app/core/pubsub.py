@@ -45,7 +45,9 @@ async def publish_schedule_event(schedule_id: UUID, event: str, data: dict | Non
         payload = json.dumps({"event": event, "schedule_id": str(schedule_id), **(data or {})})
         await redis.publish(f"schedule:{schedule_id}", payload)
     except Exception:
-        logger.warning("Failed to publish schedule event %s for %s", event, schedule_id, exc_info=True)
+        logger.warning(
+            "Failed to publish schedule event %s for %s", event, schedule_id, exc_info=True
+        )
 
 
 async def subscribe_schedule(schedule_id: UUID) -> tuple:

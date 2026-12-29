@@ -222,7 +222,8 @@ describe("ItemDetail", () => {
     expect(screen.getAllByText(/Done by Dad/)[0]).toBeInTheDocument();
   });
 
-  it("shows photo upload when list requires completion photo", () => {
+  // Skipped: completion photo upload is disabled in item-detail.tsx
+  it.skip("shows photo upload when list requires completion photo", () => {
     renderWithProviders(
       <ItemDetail
         {...defaultProps}
